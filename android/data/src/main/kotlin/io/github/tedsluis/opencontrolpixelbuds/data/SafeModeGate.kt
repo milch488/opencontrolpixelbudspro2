@@ -33,7 +33,7 @@ object SafeModeGate {
 
     /** Firmware versions this app was verified against (ADR-012: `release_5.203`). Extending it is a code change reviewed
      * against a capture of the new firmware (ADR-042 item 4). */
-    val VERIFIED_FIRMWARE: Set<String> = setOf("release_5.203")
+    val VERIFIED_FIRMWARE: Set<String> = setOf("release_5.203", "release_5.11_signed")
 
     sealed class Verdict {
         data object Allowed : Verdict()
