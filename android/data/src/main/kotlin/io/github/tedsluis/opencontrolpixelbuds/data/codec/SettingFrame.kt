@@ -269,11 +269,11 @@ object SettingsCodec {
      */
     private fun decodeAncModes(qht: ByteArray): SettingValue.AncModes? {
         val fields = Proto.fields(qht) ?: return null
-        if (fields.size != 4) return null
         val byNumber = fields.associateBy { it.number }
-        if (byNumber.keys != setOf(QHT_NOISE_CANCELLATION, QHT_OFF, QHT_TRANSPARENCY, QHT_ADAPTIVE)) return null
+        // Firmware release_5.11_signed omits field 4 (Adaptive): a missing flag reads as false (proto3 default).
+        if (byNumber.isEmpty() || !setOf(QHT_NOISE_CANCELLATION, QHT_OFF, QHT_TRANSPARENCY, QHT_ADAPTIVE).containsAll(byNumber.keys)) return null
         fun flag(n: Int): Boolean? {
-            val f = byNumber.getValue(n)
+            val f = byNumber[n] ?: return false
             if (f.bytes != null) return null
             return when (f.varint) {
                 0 -> false
