@@ -422,11 +422,28 @@ class BudsRepositoryImpl(
             return
         }
         val cause = if (stream) causeOfStream(mode) else causeOfReadAnswer(mode, ReadSource.READ_SETTING)
+        val previous = _ancMode.value
         _ancModeUnconfirmedAt.value = null // the Buds' own report — whatever a cut-off answer would have said, this is their mode now (F-3)
         emitAncMode(mode, cause)
+        enforceHoldList(mode, previous, cause)
         // A93-APP-04: a Refresh waits for its own `ReadSetting 4:13` RESPONSE — a stream packet never ends that wait (`MaestroReply.Setting.stream`).
         // A93-APP-08 (`CAP-076` defect (c)): a packet that changes nothing logs "unchanged", not the cause it kept from an earlier packet.
         BleLogger.logConnectionEvent("Noise-control mode from $source (${cause?.name?.lowercase() ?: "unchanged"})")
+    }
+
+    /**
+     * Fork workaround (single-bud press-and-hold): firmware release_5.11_signed ignores the press-and-hold list while only one bud is worn and toggles
+     * Noise cancellation <-> Transparency. When the Buds switch on their own to a mode not ticked in the list, switch on to the next ticked mode that
+     * differs from the previous one.
+     */
+    private fun enforceHoldList(mode: AncMode, previous: AncMode?, cause: AncModeCause?) {
+        if (cause != AncModeCause.CHANGED_BY_BUDS) return
+        val list = _settings.value.ancModeList?.value ?: return
+        if (list.isSelected(mode)) return
+        val target = AncMode.entries.firstOrNull { it != previous && it != mode && list.isSelected(it) }
+            ?: AncMode.entries.firstOrNull { it != mode && list.isSelected(it) } ?: return
+        BleLogger.logConnectionEvent("Hold-list workaround: Buds switched to $mode (not in list), switching to $target")
+        scope.launch { setAncMode(target) }
     }
 
     private fun updateEqProfile(gains: EqBandGains?) {
