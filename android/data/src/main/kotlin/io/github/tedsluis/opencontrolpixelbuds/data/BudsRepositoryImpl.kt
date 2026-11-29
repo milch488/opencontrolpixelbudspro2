@@ -969,7 +969,7 @@ class BudsRepositoryImpl(
     /**
      * The noise-control mode (DECISIONS.md ADR-067, `ai-sessions/0098`): one `WriteSetting 4:{13:n}` on the session channel — no Message Stream claim.
      */
-    override suspend fun setAncMode(mode: AncMode): BudsResult<Unit> = writeAncMode { _ -> mode }
+    override suspend fun setAncMode(mode: AncMode): BudsResult<Unit> = writeAncMode(enforceList = false) { _ -> mode } // fork: any mode by explicit choice
 
     /**
      * The tile: [next] of the shown mode, stepped on while the result is not ticked in the press-and-hold list (ADR-067 item 3 — at most once around the four
@@ -989,7 +989,7 @@ class BudsRepositoryImpl(
      * mode not changeable; another status is [BudsError.MaestroRejected]; no answer is [BudsError.Timeout] and starts the write quarantine. The previous
      * mode stays on every failure.
      */
-    private suspend fun writeAncMode(choose: (list: io.github.tedsluis.opencontrolpixelbuds.domain.AncModeList) -> AncMode): BudsResult<Unit> {
+    private suspend fun writeAncMode(enforceList: Boolean = true, choose: (list: io.github.tedsluis.opencontrolpixelbuds.domain.AncModeList) -> AncMode): BudsResult<Unit> {
         when (connectionStateMachine.state.value) {
             is ConnectionState.Ready -> Unit
             is ConnectionState.Connecting, is ConnectionState.Discovering -> return ancFailed(BudsError.SessionOpening)
@@ -1004,7 +1004,7 @@ class BudsRepositoryImpl(
             writeGate(requireModelIdOfClaim = false)?.let { return@withLock ancFailed(it) }
             val list = _settings.value.ancModeList?.value ?: return@withLock ancFailed(BudsError.AncModeListNotRead)
             val mode = choose(list)
-            if (!list.isSelected(mode)) return@withLock ancFailed(BudsError.AncModeNotInHoldList(mode))
+            if (enforceList && !list.isSelected(mode)) return@withLock ancFailed(BudsError.AncModeNotInHoldList(mode))
             val wire = Hdlc.encode(channel.requestAddress, PW_HDLC_CONTROL_UI, PwRpc.encode(SettingsCodec.ancStateRequest(channel.channelId, mode)))
             awaitWriteQuarantine()
             // Item 1 (`ai-sessions/0082`) / ADR-065 item 4: while this write waits, and for [ANC_SET_WINDOW_MS] after it, a push of this mode is the app's own.
